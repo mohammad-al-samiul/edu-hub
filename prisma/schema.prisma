@@ -60,7 +60,7 @@ model User {
   password      String
   role          UserRole @default(STUDENT)
   createdAt     DateTime @default(now())
-
+  deletedAt     DateTime?
   courses       Course[] @relation("InstructorCourses")
   enrollments   Enrollment[]
   quizAttempts  QuizAttempt[]
