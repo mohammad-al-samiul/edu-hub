@@ -1,21 +1,342 @@
-// This is your Prisma schema file,
-// learn more about it in the docs: https://pris.ly/d/prisma-schema
-
-// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
-// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
-
 generator client {
-  provider = "prisma-client"
-  output   = "../generated/prisma"
+  provider = "prisma-client-js"
 }
 
 datasource db {
-  provider = "postgresql"
+  provider = "postgresql" 
 }
 
+//////////////////////
+// ENUMS
+//////////////////////
+
+enum UserRole {
+  STUDENT
+  INSTRUCTOR
+  ADMIN
+}
+
+enum CourseStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  FAILED
+}
+
+enum ReportTargetType {
+  COURSE
+  MODULE
+  LESSON
+  USER
+  SUBMISSION
+}
+
+enum ReportStatus {
+  PENDING
+  REVIEWED
+  RESOLVED
+  REJECTED
+}
+
+enum CommentStatus {
+  VISIBLE
+  HIDDEN
+  DELETED
+}
+
+//////////////////////
+// USER
+//////////////////////
+
 model User {
+  id            String   @id @default(uuid())
+  name          String
+  email         String   @unique
+  password      String
+  role          UserRole @default(STUDENT)
+  createdAt     DateTime @default(now())
+
+  courses       Course[] @relation("InstructorCourses")
+  enrollments   Enrollment[]
+  quizAttempts  QuizAttempt[]
+  submissions   Submission[]
+  certificates  Certificate[]
+
+  reportsMade   Report[] @relation("ReportedBy")
+  reportsReviewed Report[] @relation("ReviewedBy")
+
+  comments      Comment[]
+
+  @@index([role])
+  @@index([createdAt])
+}
+
+//////////////////////
+// CATEGORY
+//////////////////////
+
+model Category {
   id      String   @id @default(uuid())
-  email   String  @unique
-  name    String?
-  address String?
+  name    String   @unique
+  courses Course[]
+
+  @@index([name])
+}
+
+//////////////////////
+// COURSE
+//////////////////////
+
+model Course {
+  id           String       @id @default(uuid())
+  title        String
+  description  String
+  price        Float
+  status       CourseStatus @default(DRAFT)
+  createdAt    DateTime     @default(now())
+
+  instructorId String
+  categoryId   String
+
+  instructor   User     @relation("InstructorCourses", fields: [instructorId], references: [id])
+  category     Category @relation(fields: [categoryId], references: [id])
+
+  modules      Module[]
+  enrollments  Enrollment[]
+  certificates Certificate[]
+  comments     Comment[]
+
+  @@index([instructorId])
+  @@index([categoryId])
+  @@index([status])
+  @@index([createdAt])
+}
+
+//////////////////////
+// MODULE
+//////////////////////
+
+model Module {
+  id         String @id @default(uuid())
+  title      String
+  orderIndex Int
+
+  courseId   String
+  course     Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  lessons    Lesson[]
+  comments   Comment[]
+  
+  @@index([courseId])
+  @@index([courseId, orderIndex])
+}
+
+//////////////////////
+// LESSON
+//////////////////////
+
+model Lesson {
+  id         String  @id @default(uuid())
+  title      String
+  videoUrl   String
+  isPreview  Boolean @default(false)
+  orderIndex Int
+
+  moduleId   String
+  module     Module  @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+
+  quiz       Quiz?
+  assignment Assignment?
+
+  comments   Comment[]
+
+  @@index([moduleId])
+  @@index([moduleId, orderIndex])
+}
+
+//////////////////////
+// ENROLLMENT
+//////////////////////
+
+model Enrollment {
+  id            String        @id @default(uuid())
+  paymentStatus PaymentStatus @default(PENDING)
+
+  studentId     String
+  courseId      String
+
+  student       User   @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  course        Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+
+  @@unique([studentId, courseId])
+  @@index([studentId])
+  @@index([courseId])
+}
+
+//////////////////////
+// QUIZ
+//////////////////////
+
+model Quiz {
+  id           String @id @default(uuid())
+  totalMarks   Int
+  passingMarks Int
+
+  lessonId     String @unique
+  lesson       Lesson @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+
+  questions    Question[]
+  attempts     QuizAttempt[]
+
+  @@index([lessonId])
+}
+
+//////////////////////
+// QUIZ ATTEMPT
+//////////////////////
+
+model QuizAttempt {
+  id            String  @id @default(uuid())
+  score         Int
+  passed        Boolean
+  attemptNumber Int
+
+  quizId        String
+  studentId     String
+
+  quiz          Quiz @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  student       User @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@index([quizId])
+  @@index([studentId])
+  @@index([quizId, studentId])
+}
+
+//////////////////////
+// QUESTION
+//////////////////////
+
+model Question {
+  id        String  @id @default(uuid())
+  question  String
+
+  quizId    String
+  quiz      Quiz    @relation(fields: [quizId], references: [id], onDelete: Cascade)
+
+  options   Json
+  answer    String
+
+  @@index([quizId])
+}
+
+//////////////////////
+// ASSIGNMENT
+//////////////////////
+
+model Assignment {
+  id         String @id @default(uuid())
+  title      String
+  totalMarks Int
+
+  lessonId   String  @unique
+  lesson     Lesson  @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+
+  submissions Submission[]
+
+  @@index([lessonId])
+}
+
+//////////////////////
+// SUBMISSION
+//////////////////////
+
+model Submission {
+  id            String   @id @default(uuid())
+  score         Int?
+  feedback      String?
+  gradedAt      DateTime?
+
+  assignmentId  String
+  studentId     String
+
+  assignment    Assignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  student       User       @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([assignmentId, studentId])
+  @@index([assignmentId])
+  @@index([studentId])
+}
+
+//////////////////////
+// CERTIFICATE
+//////////////////////
+
+model Certificate {
+  id             String   @id @default(uuid())
+  certificateUrl String
+  issuedAt       DateTime @default(now())
+
+  studentId      String
+  courseId       String
+
+  student        User   @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  course         Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+
+  @@unique([studentId, courseId])
+  @@index([studentId])
+  @@index([courseId])
+}
+
+//////////////////////
+// REPORT
+//////////////////////
+
+model Report {
+  id          String           @id @default(uuid())
+  targetType  ReportTargetType
+  targetId    String
+  reason      String
+  status      ReportStatus     @default(PENDING)
+  createdAt   DateTime         @default(now())
+  reviewedAt  DateTime?
+
+  reportedById String
+  reviewedById String?
+
+  reportedBy   User @relation("ReportedBy", fields: [reportedById], references: [id])
+  reviewedBy   User? @relation("ReviewedBy", fields: [reviewedById], references: [id])
+
+  @@index([targetType, targetId])
+  @@index([status])
+  @@index([reportedById])
+}
+
+//////////////////////
+// COMMENT
+//////////////////////
+
+model Comment {
+  id        String        @id @default(uuid())
+  content   String
+  status    CommentStatus @default(VISIBLE)
+  createdAt DateTime      @default(now())
+
+  userId    String
+  courseId  String?
+  moduleId  String?
+  lessonId  String?
+
+  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  course    Course? @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  module    Module? @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+  lesson    Lesson? @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([courseId])
+  @@index([lessonId])
+  @@index([createdAt])
 }
